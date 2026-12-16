@@ -37,11 +37,13 @@ sys_resource	0x0
 mem_used	0x6e00000
 
 # ---- Frame rate ----
-# 60 fps (default) and Game owned (native 30 fps): main+0x706fa4 sets the CPU limiter rate and mirrors dm_movie_playing() ([state+4]) to [state+0x24] so pre-rendered movies keep 60 Hz presentation (2 presents per 30 fps movie frame), while main+0x667904 picks the fixed update step (1/60 at 60, 1/30 at Game owned) via step_* rows in patches.tsv. Host-capped 30 fps is omitted because vka_present clamps interval 2 under DM_FPS_LIMIT=30, slowing movies to 0.5x; Game owned keeps stock Switch interval 1 + 30 fps gameplay.
+# Game owned (native 30 fps, the default on Android: the recommend row below) and 60 fps (offered): main+0x706fa4 sets the CPU limiter rate and mirrors dm_movie_playing() ([state+4]) to [state+0x24] so pre-rendered movies keep 60 Hz presentation (2 presents per 30 fps movie frame), while main+0x667904 picks the fixed update step (1/60 at 60, 1/30 at Game owned) via step_* rows in patches.tsv. Host-capped 30 fps is omitted because vka_present clamps interval 2 under DM_FPS_LIMIT=30, slowing movies to 0.5x; Game owned keeps stock Switch interval 1 + 30 fps gameplay.
 fps_target	60
 fps_hold	off
 fps_limit	60
 fps_modes	60
+# Game owned by default: gameplay p50 33.42 ms with the opening movie at 1.0x (README.md, Frame rate and Status); at 60 fps sliding down a ladder can clip through the floor (README.md, Open)
+recommend	any	fps_cap=own
 
 # ---- Shader split ----
 # 3,099 shaders: 3,040 GLSLC outputs, one per .vpo / .fpo entry of six BND3 archives in dvdbnd0.bdt (shader_split.py bdt_shaders), and 59 more in main. SDK 4's GLSLC writes control
