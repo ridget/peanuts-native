@@ -116,6 +116,16 @@ class Rows(unittest.TestCase):
         for bad in (('any', 'upscaler=sgsr1'), ('any', 'res_preset=quality'), ('any', 'vegetation=off')):
             with self.assertRaises(recommend.Error, msg=bad): recommend.check_row(fe, list(bad))
 
+    def test_own_cap_on_a_frame_limit_game(self):
+        """fps_cap=own on a frame-limit game (fps_limit): Game owned, as dm/games/README.md "Recommended settings" offers it; build.gradle takes it too"""
+        oot = game.load(OOT)   # fps_limit 60: on the frame limit list
+        self.assertEqual(recommend.check_row(oot, ['any', 'fps_cap=own']), 'any|fps_cap=own')
+        with self.assertRaises(recommend.Error): recommend.check_row(oot, ['any', 'fps_cap=15'])
+        fe = game.load(FE)   # no frame limit: as before
+        self.assertEqual(recommend.check_row(fe, ['any', 'fps_cap=own']), 'any|fps_cap=own')
+        with self.assertRaises(recommend.Error): recommend.check_row(fe, ['any', 'fps_cap=45'])
+        self.assertIn("take(limited ? ['own'] + ['60', '45', '40', '30', '20'] : ['own', '60', '30', '20', '15'], true)", GRADLE.read_text(encoding='utf-8'))
+
     def test_rows_cite_notes(self):
         """Each row has the comment above it that says where its fact is measured (a game note or peanuts-docs/reference)"""
         for g in game.all_games():
