@@ -115,22 +115,39 @@ jobs:
             echo "::error::The secret DEBUG_KEYSTORE_B64 is missing. Add the base64 of your debug keystore (alias androiddebugkey, password android) as a repository secret. Without it every build would have a new key, and each update would need an uninstall, which wipes the test app's setup."
             exit 1
           fi
-          mkdir -p ~/.android
-          printf '%s' "$DEBUG_KEYSTORE_B64" | base64 -d > ~/.android/debug.keystore
+          # Run 1 wrote ~/.android/debug.keystore and AGP signed with another debug key: its default location is not that on this runner.
+          # So the key goes to a file of the run's own, which an init script (below) names as the debug signing config's store: no default looked up
+          echo "Android home variables on this runner: ANDROID_USER_HOME='${ANDROID_USER_HOME:-}' ANDROID_SDK_HOME='${ANDROID_SDK_HOME:-}' ANDROID_PREFS_ROOT='${ANDROID_PREFS_ROOT:-}'"
+          key="$RUNNER_TEMP/test-debug.keystore"
+          printf '%s' "$DEBUG_KEYSTORE_B64" | base64 -d > "$key"
+          echo "DEBUG_KEYSTORE=$key" >> "$GITHUB_ENV"
+          cat > "$RUNNER_TEMP/debug-signing.gradle" <<'EOF'
+          // The test APK's debug signing: the key from the secret (PKCS#12, alias androiddebugkey, password android), whatever AGP's default store is
+          gradle.allprojects { p ->
+              p.plugins.withId('com.android.application') {
+                  def sc = p.android.signingConfigs.debug
+                  sc.storeFile = new File(System.getenv('DEBUG_KEYSTORE'))
+                  sc.storeType = 'pkcs12'
+                  sc.storePassword = 'android'
+                  sc.keyAlias = 'androiddebugkey'
+                  sc.keyPassword = 'android'
+              }
+          }
+          EOF
           # the key's certificate SHA-256 (keytool: AA:BB:..), as apksigner prints it (aabb..), to check the APK's signer against
-          cert=$(keytool -list -v -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey | sed -n 's/^[[:space:]]*SHA256: //p' | head -1 | tr -d ':' | tr 'A-F' 'a-f')
+          cert=$(keytool -list -v -keystore "$key" -storetype pkcs12 -storepass android -alias androiddebugkey | sed -n 's/^[[:space:]]*SHA256: //p' | head -1 | tr -d ':' | tr 'A-F' 'a-f')
           [ -n "$cert" ] || { echo "::error::could not read the debug key's certificate (alias androiddebugkey, password android)"; exit 1; }
           echo "cert=$cert" >> "$GITHUB_OUTPUT"
 
       - name: Build the APK
         working-directory: android/app
         run: >-
-          ./gradlew apk -PnxApp=peanuts -PnxAppId=peanutstest -PnxLabel="Peanuts test" -PnxGames="$GAMES"
+          ./gradlew --init-script "$RUNNER_TEMP/debug-signing.gradle" apk -PnxApp=peanuts -PnxAppId=peanutstest -PnxLabel="Peanuts test" -PnxGames="$GAMES"
           -PnxPackStage="$RUNNER_TEMP/ondevice/stage" -PnxVersionCode=${{ github.run_number }}
 
       - name: Remove the debug key
         if: always()
-        run: rm -f ~/.android/debug.keystore
+        run: rm -f "$RUNNER_TEMP/test-debug.keystore" "$RUNNER_TEMP/debug-signing.gradle"
 
       - name: Check the APK
         id: apk
